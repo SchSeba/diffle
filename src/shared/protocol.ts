@@ -655,6 +655,11 @@ export type BlameMode = z.infer<typeof BlameModeSchema>;
 export const ViewportSchema = z.enum(['auto', 'narrow', 'wide']);
 export type Viewport = z.infer<typeof ViewportSchema>;
 
+export const TEXT_SCALES = [80, 90, 100, 110, 125, 150] as const;
+export const FONT_SIZE_MIN = 8;
+export const FONT_SIZE_MAX = 48;
+const fontSizeUpdate = z.number().int().min(FONT_SIZE_MIN).max(FONT_SIZE_MAX).nullable().optional();
+
 export const UserConfigSchema = z.object({
   /** Globs (picomatch syntax) for files that start viewed + collapsed. Empty by default. */
   autoViewed: z.string().array(),
@@ -666,6 +671,12 @@ export const UserConfigSchema = z.object({
   lineWrap: z.boolean(),
   /** Where git blame shows; see `BlameModeSchema`. Default inline. */
   blame: BlameModeSchema,
+  /** Overall interface scale in percent. Default 100. */
+  textScale: z.number().int(),
+  /** Code text size in CSS pixels. Null follows the interface scale. */
+  editorFontSize: z.number().int().nullable(),
+  /** Terminal text size in CSS pixels. Null follows the interface scale. */
+  terminalFontSize: z.number().int().nullable(),
   /**
    * Language server command per language, replacing the built-in candidate for it; an empty
    * string disables the language. Read-only over HTTP; set in the config file, whose path `diffle config` prints.
@@ -686,6 +697,9 @@ export const DEFAULT_USER_CONFIG: UserConfig = {
   followRefs: 'auto',
   lineWrap: true,
   blame: 'inline',
+  textScale: 100,
+  editorFontSize: null,
+  terminalFontSize: null,
   lspCommands: {},
   githubHosts: {},
 };
@@ -1102,6 +1116,13 @@ export const ConfigUpdateSchema = z.object({
   followRefs: FollowRefsSchema.optional(),
   lineWrap: z.boolean().optional(),
   blame: BlameModeSchema.optional(),
+  textScale: z
+    .number()
+    .int()
+    .refine((scale) => TEXT_SCALES.some((size) => size === scale))
+    .optional(),
+  editorFontSize: fontSizeUpdate,
+  terminalFontSize: fontSizeUpdate,
 });
 export type ConfigUpdate = z.infer<typeof ConfigUpdateSchema>;
 export const ResolvedRequestSchema = z.object({
@@ -1303,6 +1324,47 @@ export const ActivitySchema = z.object({
 export type Activity = z.infer<typeof ActivitySchema>;
 
 export const ApiErrorSchema = z.object({ error: z.string() });
+
+export const MAX_TERMINALS = 12;
+export const TerminalTabSchema = z.object({
+  id: z.number().int(),
+  panes: z.number().int().array(),
+  activePane: z.number().int(),
+});
+export const TerminalLayoutSchema = z.object({
+  updatedAt: z.number().int(),
+  open: z.boolean(),
+  next: z.number().int(),
+  active: z.number().int().nullable(),
+  tabs: TerminalTabSchema.array(),
+});
+export type TerminalLayout = z.infer<typeof TerminalLayoutSchema>;
+export const TerminalAccessSchema = z.object({
+  token: z.string(),
+  layout: TerminalLayoutSchema,
+});
+export type TerminalAccess = z.infer<typeof TerminalAccessSchema>;
+
+export const ReviewLocationSchema = z.object({
+  updatedAt: z.number().int(),
+  commentKey: z.string(),
+  path: z.string(),
+  line: z.number().int().nullable(),
+  side: SideSchema,
+  full: z.boolean(),
+});
+export type ReviewLocation = z.infer<typeof ReviewLocationSchema>;
+
+export const TerminalResizeSchema = z.object({
+  cols: z.number().int().min(1).max(500),
+  rows: z.number().int().min(1).max(300),
+});
+
+export const TerminalReplaySchema = z.object({ replayChunks: z.number().int().nonnegative() });
+export const TerminalStatusSchema = z.object({
+  error: z.string().optional(),
+  exitCode: z.number().int().optional(),
+});
 
 export const ReviewContextLineSchema = z.object({
   line: z.number().int(),

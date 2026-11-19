@@ -23,6 +23,9 @@ Options:
                                  and shows the unified diff, wide shows both sidebars and the split
                                  diff (default: auto, the last layout, else the window's aspect
                                  ratio) [possible values: auto, narrow, wide]
+      --no-terminal              disable integrated browser shells
+      --terminal[=<panes>]       Open a terminal tab on load (repeatable). Separate panes with
+                                 commas, escape literal commas as \,. Empty panes run a shell
       --keep-alive               keep the server running after all browser tabs close
       --no-watch                 do not watch for changes
       --auto-viewed <glob>       mark matching files viewed for this session (repeatable)
@@ -58,6 +61,9 @@ Options:
                                  and shows the unified diff, wide shows both sidebars and the split
                                  diff (default: auto, the last layout, else the window's aspect
                                  ratio) [possible values: auto, narrow, wide]
+      --no-terminal              disable integrated browser shells
+      --terminal[=<panes>]       Open a terminal tab on load (repeatable). Separate panes with
+                                 commas, escape literal commas as \,. Empty panes run a shell
       --keep-alive               keep the server running after all browser tabs close
       --no-watch                 do not watch for changes
       --auto-viewed <glob>       mark matching files viewed for this session (repeatable)
@@ -94,6 +100,9 @@ Options:
                                  and shows the unified diff, wide shows both sidebars and the split
                                  diff (default: auto, the last layout, else the window's aspect
                                  ratio) [possible values: auto, narrow, wide]
+      --no-terminal              disable integrated browser shells
+      --terminal[=<panes>]       Open a terminal tab on load (repeatable). Separate panes with
+                                 commas, escape literal commas as \,. Empty panes run a shell
       --keep-alive               keep the server running after all browser tabs close
       --no-watch                 do not watch for changes
       --auto-viewed <glob>       mark matching files viewed for this session (repeatable)
