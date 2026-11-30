@@ -1,6 +1,6 @@
 import type { CodeViewHandle } from '@pierre/diffs/react';
 import { api } from '@/client/api.js';
-import { isNotFound } from '@/client/http.js';
+import { isNotFound } from '@/client/transport/http.js';
 import { pathFromItemId, relativeTime } from '@/client/model.js';
 import { useStore, type ReviewState } from '@/client/store.js';
 import type { BlameResponse, Snapshot } from '@/shared/protocol.js';

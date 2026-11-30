@@ -42,7 +42,7 @@ import { rememberBrowserJump, stepBrowserJump } from './views/jumpHistory.js';
 import { type TourCheckItem, type TourTargetRequest } from '@/shared/tour.js';
 import { hoverOnly, joinedBy, lspBlocker } from '@/shared/lsp.js';
 import { api } from './api.js';
-import { isNotFound } from './http.js';
+import { isNotFound } from './transport/http.js';
 import { anchorFromRange, sideOf } from './comments/anchor.js';
 import { anchorPath, editableThreadMessage } from './comments/threads.js';
 import { localThreadKey, setInlineExpanded } from './comments/inlineExpansion.js';
