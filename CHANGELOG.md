@@ -2,6 +2,64 @@
 
 All notable changes to this project are documented in this file.
 
+## [0.5.7](https://github.com/moritzwilksch/diffle/compare/v0.5.6...v0.5.7) - 2026-12-18
+
+### Bug fixes
+
+- _(tree)_ Follow the file in view while scrolling ([#512](https://github.com/moritzwilksch/diffle/pull/512))
+
+## [0.5.6](https://github.com/moritzwilksch/diffle/compare/v0.5.5...v0.5.6) - 2026-12-10
+
+### Features
+
+- _(tour)_ Return to the diff from a tree pick or `D` ([#524](https://github.com/moritzwilksch/diffle/pull/524))
+
+### Bug fixes
+
+- _(ci)_ Title releases with their tag ([#515](https://github.com/moritzwilksch/diffle/pull/515))
+
+### Performance
+
+- Speed up Viewed clicks and stop blaming every file ahead ([#522](https://github.com/moritzwilksch/diffle/pull/522))
+
+### Other
+
+- _(deps)_ Bump the cargo group with 8 updates ([#519](https://github.com/moritzwilksch/diffle/pull/519))
+- _(deps)_ Update flake.lock ([#521](https://github.com/moritzwilksch/diffle/pull/521))
+- _(deps)_ Update pixi lock file ([#520](https://github.com/moritzwilksch/diffle/pull/520))
+- _(deps)_ Bump amannn/action-semantic-pull-request ([#517](https://github.com/moritzwilksch/diffle/pull/517))
+- _(deps)_ Bump the npm group with 12 updates ([#518](https://github.com/moritzwilksch/diffle/pull/518))
+
+## [0.5.5](https://github.com/moritzwilksch/diffle/compare/v0.5.4...v0.5.5) - 2026-12-01
+
+### Features
+
+- _(tour)_ Open a newly pushed tour in the client ([#494](https://github.com/moritzwilksch/diffle/pull/494))
+- _(tour)_ Put language-server actions on diff excerpts ([#504](https://github.com/moritzwilksch/diffle/pull/504))
+- _(lsp)_ Serve Helm chart templates with helm-ls ([#480](https://github.com/moritzwilksch/diffle/pull/480))
+- _(cli)_ Add --viewport to start narrow or wide ([#509](https://github.com/moritzwilksch/diffle/pull/509))
+
+### Bug fixes
+
+- _(store)_ Show a config change before the server has it on disk ([#500](https://github.com/moritzwilksch/diffle/pull/500))
+- _(tour)_ Drop the section counter beside the contents ([#501](https://github.com/moritzwilksch/diffle/pull/501))
+- _(tour)_ Keep the section read at the top current at the bottom ([#502](https://github.com/moritzwilksch/diffle/pull/502))
+- _(comments)_ Copy the tour checklist from the tour view only ([#503](https://github.com/moritzwilksch/diffle/pull/503))
+
+### Documentation
+
+- _(readme)_ Add crates.io and Homebrew badges, drop the platforms badge ([#491](https://github.com/moritzwilksch/diffle/pull/491))
+
+### Build and CI
+
+- Update flake.lock monthly alongside pixi.lock ([#497](https://github.com/moritzwilksch/diffle/pull/497))
+
+### Other
+
+- _(deps)_ Update npm, pixi and GitHub Actions dependencies ([#493](https://github.com/moritzwilksch/diffle/pull/493))
+- _(deps)_ Update pixi lock file ([#498](https://github.com/moritzwilksch/diffle/pull/498))
+- _(deps)_ Update flake.lock ([#499](https://github.com/moritzwilksch/diffle/pull/499))
+
 ## [0.5.4](https://github.com/moritzwilksch/diffle/compare/v0.5.3...v0.5.4) - 2026-11-17
 
 ### Features

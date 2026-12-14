@@ -62,6 +62,7 @@ import {
   itemId,
   itemVersion,
   orderedPaths,
+  changedFile,
   pathFromItemId,
   rangeLabel,
   viewedState,
@@ -69,7 +70,7 @@ import {
   commentsOff,
 } from '@/client/model.js';
 import { onTextSizeChange, useRemPx } from '@/client/scale.js';
-import { CODE_THEMES, HIGHLIGHTER } from '@/client/theme.js';
+import { CODE_THEMES, DIFF_LIB, HIGHLIGHTER } from '@/client/theme.js';
 import { useStore, type CodeDraft, type Loaded, type ReviewState } from '@/client/store.js';
 import { gridColumns, useViews } from '@/client/views/state.js';
 import { installInlineWheel, revealInline } from './inline.js';
@@ -84,7 +85,7 @@ import { installSearchHighlights } from '@/client/search/highlight.js';
 import { BLAME_CSS, installBlame } from './blame.js';
 import { BLAME_GUTTER_CSS, installBlameGutter } from './blameGutter.js';
 import { installCommentHighlights } from './commentHighlights.js';
-import { installWhitespaceMarks, WHITESPACE_CSS } from './whitespace.js';
+import { markRenderedWhitespace, WHITESPACE_CSS } from './whitespace.js';
 import { CommentCard } from './CommentCard.js';
 import { CommentComposer } from './CommentComposer.js';
 import { PlaceholderBanner, type PlaceholderKind } from './PlaceholderBanner.js';
@@ -123,11 +124,13 @@ async function loadDiffFiles(fileDiff: FileDiffMetadata): Promise<FileDiffLoaded
   return { oldFile: { name: oldPath, contents: oldRes.contents, cacheKey: `${oldPath}@old@${Date.now()}` }, newFile };
 }
 
+type CollapsedContextProbe = { isLineInCollapsedContext(line: number): boolean };
+
 /** Tell the cursor model which context lines item `id`'s renderer shows, so j / k walk them. */
-function reportRevealed(id: string, fileDiff: FileDiffMetadata, renderer: { isLineRenderable(line: number): boolean }) {
+function reportRevealed(id: string, fileDiff: FileDiffMetadata, renderer: CollapsedContextProbe) {
   useStore.getState().setRevealed(
     id,
-    renderedContext(fileDiff, (line) => renderer.isLineRenderable(line)),
+    renderedContext(fileDiff, (line) => !renderer.isLineInCollapsedContext(line)),
   );
 }
 
@@ -218,6 +221,7 @@ ${occurrenceCss(HIGHLIGHTS)}
 const codeViewOptions = {
   theme: CODE_THEMES,
   preferredHighlighter: HIGHLIGHTER,
+  parseDiffOptions: { preferredDiffLib: DIFF_LIB },
   loadDiffFiles,
   stickyHeaders: true,
   enableLineSelection: true,
@@ -294,7 +298,6 @@ export function ReviewPane() {
     const items: CodeViewItem<Annot>[] = [];
     if (!snapshot) return { items, threadMarkers };
     const githubByPath = githubThreadsByPath(snapshot, githubThreads ?? []);
-    const byPath = new Map(snapshot.changed.map((f) => [f.path, f]));
     const state = { collapsed, viewed, config, snapshot };
     const threadsByPath = new Map<string, CommentThread[]>();
     for (const t of threads) {
@@ -334,7 +337,7 @@ export function ReviewPane() {
     for (const path of orderedPaths(snapshot)) {
       // A file whose patch has not arrived is a header-only placeholder, so the pane and the nav model
       // hold the same items and a jump onto it has somewhere to land.
-      const item = itemFor(path, loaded[path] ?? LOADING, byPath.get(path), isCollapsed(state, path));
+      const item = itemFor(path, loaded[path] ?? LOADING, changedFile(snapshot, path), isCollapsed(state, path));
       if (item) items.push(item);
     }
     return { items, threadMarkers };
@@ -405,11 +408,6 @@ export function ReviewPane() {
     const install = blame === 'inline' ? installBlame : installBlameGutter;
     return install(() => viewerRef.current as CodeViewHandle<unknown, undefined> | null, scroller);
   }, [scroller, blame]);
-  // And the visible spaces and tabs.
-  useEffect(() => {
-    if (!scroller) return;
-    return installWhitespaceMarks(() => viewerRef.current as CodeViewHandle<unknown, undefined> | null, scroller);
-  }, [scroller]);
   // And the occurrences of the focused or hovered symbol.
   useEffect(() => {
     if (!scroller) return;
@@ -424,24 +422,31 @@ export function ReviewPane() {
     onSelectionChanged(selection);
   }, [selection]);
   // The tree's selected row mirrors the file under the reader's eyes, so wheel scrolling must move it too.
-  // Not while a line or hunk is focused: the cursor names the file then, wherever the reader has scrolled
-  // to, and letting the gaze point override it made the tree flip back and forth (issue #10). Without a
-  // cursor, the active file wins while it is on screen (J onto a collapsed header pins it at the top with
-  // a stack of other headers below, and the reader is looking at it, not at whichever header happens to
-  // sit at the gaze point); otherwise the bottom-most file that has reached the gaze point, which is
-  // where every jump lands its line.
+  // The active file wins while it is on screen (J onto a collapsed header pins it at the top with a stack
+  // of other headers below, and the reader is looking at it, not at whichever header happens to sit at
+  // the gaze point); otherwise the bottom-most file that has reached the gaze point, which is where
+  // every jump lands its line.
   // Set while a jump is landing: the scroll events it produces are not the reader's, and the store
   // has already named the active file.
   const jumping = useRef(false);
+  // The scroll listener reads these through a ref, so a rebuilt item list does not resubscribe it.
+  const indexById = useMemo(() => new Map(items.map((item, index) => [item.id, index])), [items]);
+  const scrollInputs = useRef({ items, indexById, workerPool, theme });
+  scrollInputs.current = { items, indexById, workerPool, theme };
   useEffect(() => {
     if (!scroller) return;
     let raf = 0;
-    let lastScrollTop = scroller.scrollTop;
+    // Read in the frame callback, never at setup or in the scroll event: either would force a layout
+    // of whatever the last render wrote.
+    let lastScrollTop: number | null = null;
     let direction: 'up' | 'down' = 'down';
-    const indexById = new Map(items.map((item, index) => [item.id, index]));
     const state = lookahead.current;
     const update = () => {
       raf = 0;
+      const scrollTop = scroller.scrollTop;
+      if (lastScrollTop !== null && scrollTop !== lastScrollTop) direction = scrollTop > lastScrollTop ? 'down' : 'up';
+      lastScrollTop = scrollTop;
+      const { items, indexById, workerPool, theme } = scrollInputs.current;
       const rendered = viewerRef.current?.getInstance()?.getRenderedItems() ?? [];
       if (workerPool && rendered.length > 0) {
         let edge = direction === 'down' ? -1 : items.length;
@@ -464,36 +469,27 @@ export function ReviewPane() {
       const header = geometry.itemMetrics.diffHeaderHeight;
       const eye = box.top + box.height * EYE_FRACTION;
       const s = useStore.getState();
-      const rememberRow = () => {
-        const anchor = topRow(
-          rendered.map((item) => ({ id: item.id, root: item.element.shadowRoot ?? item.element })),
-          eye,
-          box.bottom,
-        );
-        if (anchor) rememberViewport(s, anchor);
-      };
-      if (s.selection) {
-        rememberRow();
-        return;
-      }
       const inView = rendered
         .map((r) => ({ id: r.id, rect: r.element.getBoundingClientRect() }))
         .filter((r) => r.rect.bottom > box.top + header + 1 && r.rect.top < box.bottom && r.rect.height > 0);
-      if (inView.length === 0) return;
-      const pick =
-        inView.find((r) => pathFromItemId(r.id) === s.activePath) ??
-        inView.filter((r) => r.rect.top <= eye).sort((a, b) => b.rect.top - a.rect.top)[0] ??
-        inView[0]!;
-      const path = pathFromItemId(pick.id);
-      if (path !== s.activePath) s.setActivePath(path);
-      rememberRow();
+      if (inView.length > 0) {
+        const pick =
+          inView.find((r) => pathFromItemId(r.id) === s.activePath) ??
+          inView.filter((r) => r.rect.top <= eye).sort((a, b) => b.rect.top - a.rect.top)[0] ??
+          inView[0]!;
+        const path = pathFromItemId(pick.id);
+        if (path !== s.activePath) s.setActivePath(path);
+      }
+      const anchor = topRow(
+        rendered.map((item) => ({ id: item.id, root: item.element.shadowRoot ?? item.element })),
+        eye,
+        box.bottom,
+      );
+      if (anchor) rememberViewport(s, anchor);
     };
     // Highlight one diff beyond the rendered window without mounting more DOM. Keep one request in flight
     // and replace the pending target on scroll so speculative work cannot flood the worker queue.
     const onScroll = () => {
-      const scrollTop = scroller.scrollTop;
-      if (scrollTop !== lastScrollTop) direction = scrollTop > lastScrollTop ? 'down' : 'up';
-      lastScrollTop = scrollTop;
       if (!raf) raf = requestAnimationFrame(update);
     };
     scroller.addEventListener('scroll', onScroll, { passive: true });
@@ -502,7 +498,10 @@ export function ReviewPane() {
       if (raf) cancelAnimationFrame(raf);
       state.pending = null;
     };
-  }, [scroller, geometry, items, workerPool, theme]);
+  }, [scroller, geometry]);
+
+  /** The jump last rendered; a newer one in the store has not landed yet. */
+  const lastTarget = useRef(scrollTarget);
 
   // A display toggle re-lays the rows out (split / unified, wrap, text size, the blame gutter narrowing the code,
   // the pane resizing as the tree or the side panel hides, or as a view with another panel shows) or remounts
@@ -512,6 +511,9 @@ export function ReviewPane() {
   // nothing to hold. A drag moves the panes' edge every frame and is left alone.
   useEffect(() => {
     const hold = () => {
+      // A jump asked for in the same update (a tree pick leaving the tour) lands after the re-layout anyway;
+      // holding the old top row would replace it.
+      if (useStore.getState().scrollTarget !== lastTarget.current) return;
       const scroller = containerRef.current;
       const items = viewerRef.current?.getInstance()?.getRenderedItems();
       if (!scroller || !items) return;
@@ -575,7 +577,7 @@ export function ReviewPane() {
         inst.revealLine(reveal.line);
         // A reveal is spent once taken, so a later regeneration of the file does not replay it,
         // and one the viewer could not expand has no row to center.
-        if (!inst.isLineRenderable(reveal.line)) {
+        if (inst.isLineInCollapsedContext(reveal.line)) {
           useStore.setState({ reveal: null });
           return;
         }
@@ -661,7 +663,6 @@ export function ReviewPane() {
   // shows it once the row is placed. Ordinary jumps never pass through here. Refs are updated in
   // the effect, not during render, since React may render a store update more than once.
   const prevTheme = useRef(theme);
-  const lastTarget = useRef(scrollTarget);
   useLayoutEffect(() => {
     const remounted = swapping.current || prevTheme.current !== theme;
     const fresh = scrollTarget !== lastTarget.current;
@@ -787,7 +788,7 @@ export function ReviewPane() {
     const landRow = (): boolean => {
       const viewer = viewerRef.current;
       const instance = viewer?.getInstance();
-      if (!viewer || !instance || !viewer.getItem(scrollTarget.id)) return false;
+      if (!viewer || !instance || !viewer.getItem(scrollTarget.id) || !instance.getRenderedItems().length) return false;
       if (pinned && !renderedRow(scrollTarget)) {
         // On a cold view the file may still have an estimated height. Measure it before placing its line.
         viewer.scrollTo({ type: 'item', id: scrollTarget.id, align: 'start', behavior: 'instant' });
@@ -877,16 +878,19 @@ export function ReviewPane() {
       themeType: theme,
       diffStyle,
       overflow: lineWrap ? ('wrap' as const) : ('scroll' as const),
+      // The viewer's find panel searches only loaded rows; `/` and `g/` search whole files on the server.
+      searchOptions: { disableShortcuts: true },
       // A separator click expands context inside the viewer; the render after it is the only sign.
       onPostRender: (
-        _node: HTMLElement,
+        node: HTMLElement,
         _instance: unknown,
         phase: PostRenderPhase,
-        ctx:
-          | { type: 'file' }
-          | { type: 'diff'; item: CodeViewDiffItem<Annot>; instance: { isLineRenderable(line: number): boolean } },
+        ctx: { type: 'file' } | { type: 'diff'; item: CodeViewDiffItem<Annot>; instance: CollapsedContextProbe },
       ) => {
-        if (phase !== 'unmount' && ctx.type === 'diff') reportRevealed(ctx.item.id, ctx.item.fileDiff, ctx.instance);
+        if (phase === 'unmount') return;
+        // The visible spaces and tabs, before the new rows are first styled.
+        markRenderedWhitespace(node);
+        if (ctx.type === 'diff') reportRevealed(ctx.item.id, ctx.item.fileDiff, ctx.instance);
       },
       onLineSelectionEnd: () => {
         const sel = viewerRef.current?.getSelectedLines();
@@ -929,11 +933,18 @@ export function ReviewPane() {
     );
   }, []);
 
-  const resizeHeader = useCallback(
-    (id: string, height: number) => {
+  const resizeHeader = useMemo(() => {
+    // The header height each item instance was given; one not listed has the default.
+    const given = new WeakMap<object, number>();
+    return (id: string, height: number) => {
       const viewer = viewerRef.current?.getInstance();
       const item = viewer?.getRenderedItems().find((r) => r.id === id);
       if (!viewer || !item) return;
+      // A diff already at this height has nothing to re-render. A whole-file item re-renders anyway: the
+      // viewer measured it before React filled its body (an image, a placeholder), so it is laid out too short.
+      if (item.type === 'diff' && (given.get(item.instance) ?? geometry.itemMetrics.diffHeaderHeight) === height)
+        return;
+      given.set(item.instance, height);
       const scroller = containerRef.current;
       const scrollTop = scroller?.scrollTop;
       // CodeView's default metrics assume equal headers; local search enlarges only its owning file.
@@ -947,11 +958,12 @@ export function ReviewPane() {
         scroller.dispatchEvent(new Event('scroll'));
         viewer.render(true);
       }
-    },
-    [geometry],
-  );
+    };
+  }, [geometry]);
   const renderCustomHeader = useCallback(
-    (item: CodeViewItem<Annot>) => <FileHeader id={item.id} resizeHeader={resizeHeader} />,
+    (item: CodeViewItem<Annot>) => (
+      <FileHeader id={item.id} wholeFile={item.type === 'file'} resizeHeader={resizeHeader} />
+    ),
     [resizeHeader],
   );
 
@@ -1010,7 +1022,7 @@ export function ReviewPane() {
 /** The file view's header: the path, its change stats, and the note on files outside the repository. */
 function FileViewBar({ path }: { path: string }) {
   const external = useStore((s) => s.fileView?.external ?? false);
-  const file = useStore((s) => s.snapshot?.changed.find((f) => f.path === path));
+  const file = useStore((s) => s.snapshot && changedFile(s.snapshot, path));
   return (
     <div className="flex items-center gap-3 border-b border-b-border bg-hover px-3 py-1.5 text-[0.75rem]">
       <span className="min-w-0 flex-1 truncate font-mono">
@@ -1134,7 +1146,15 @@ function standIn(
     : { lineNumber: FILE_LINE, metadata: { kind: 'placeholder', placeholder, message } };
 }
 
-function FileHeader({ id, resizeHeader }: { id: string; resizeHeader: (id: string, height: number) => void }) {
+function FileHeader({
+  id,
+  wholeFile,
+  resizeHeader,
+}: {
+  id: string;
+  wholeFile: boolean;
+  resizeHeader: (id: string, height: number) => void;
+}) {
   const path = pathFromItemId(id);
   const ref = useRef<HTMLDivElement>(null);
   const localSearch = useStore(
@@ -1150,12 +1170,14 @@ function FileHeader({ id, resizeHeader }: { id: string; resizeHeader: (id: strin
       previous = height;
       resizeHeader(id, height);
     };
-    measure();
+    // Measure now where a jump landing before paint needs it: a header the local search bar makes taller,
+    // and a whole-file item, laid out again once its body is filled. The observer reads every other one after layout.
+    if (localSearch || wholeFile) measure();
     const observer = new ResizeObserver(measure);
     observer.observe(element);
     return () => observer.disconnect();
-  }, [id, resizeHeader, localSearch]);
-  const file = useStore((s) => s.snapshot?.changed.find((f) => f.path === path));
+  }, [id, wholeFile, resizeHeader, localSearch]);
+  const file = useStore((s) => s.snapshot && changedFile(s.snapshot, path));
   return (
     // `data-path` names the file for tests and scripts; the visible title splits it into styled parts.
     <div ref={ref} data-path={path}>
@@ -1207,7 +1229,7 @@ function CopyPathButton({ path }: { path: string }) {
 }
 
 function FileHeaderMeta({ path }: { path: string }) {
-  const file = useStore((s) => s.snapshot?.changed.find((f) => f.path === path));
+  const file = useStore((s) => s.snapshot && changedFile(s.snapshot, path));
   const active = useStore((s) => s.activePath === path);
   const ref = useRef<HTMLSpanElement | null>(null);
   // The header lives in the viewer's shadow DOM; flag its host so the injected CSS can tint the active file.

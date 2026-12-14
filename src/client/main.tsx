@@ -7,7 +7,7 @@ import './styles.css';
 import { applyTextSize } from './scale.js';
 import { flushReviewLocation, rememberReviewLocation } from './review/location.js';
 import { useStore } from './store.js';
-import { applyTheme, CODE_THEMES, HIGHLIGHTER, readTheme } from './theme.js';
+import { applyTheme, CODE_THEMES, DIFF_LIB, HIGHLIGHTER, readTheme } from './theme.js';
 
 applyTheme(readTheme());
 useStore.subscribe((s, prev) => {
@@ -25,7 +25,12 @@ createRoot(document.getElementById('root')!).render(
     <WorkerPoolContextProvider
       poolOptions={{ poolSize, workerFactory: () => new Worker(diffsWorker, { type: 'module' }) }}
       // useTokenTransformer: token spans get hit-test data so symbol clicks work; the pool's options win over the viewer's.
-      highlighterOptions={{ preferredHighlighter: HIGHLIGHTER, useTokenTransformer: true, theme: CODE_THEMES }}
+      highlighterOptions={{
+        preferredHighlighter: HIGHLIGHTER,
+        preferredDiffLib: DIFF_LIB,
+        useTokenTransformer: true,
+        theme: CODE_THEMES,
+      }}
     >
       <App />
     </WorkerPoolContextProvider>

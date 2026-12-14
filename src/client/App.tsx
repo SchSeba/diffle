@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { connectWs } from './api.js';
+import { connectWs, TAB_ID } from './api.js';
 import { resetInlineExpansion } from './comments/inlineExpansion.js';
 import { githubCommentsChanged } from './github/commentsEvent.js';
 import { useSyncGithubComments } from './github/useGithubComments.js';
@@ -109,7 +109,8 @@ export function App() {
             void refreshThreads();
             break;
           case 'viewed':
-            void refreshViewed();
+            // This tab's own write already committed the server's answer.
+            if (msg.writer !== TAB_ID) void refreshViewed();
             break;
           case 'config':
             void refreshConfig();
@@ -197,7 +198,9 @@ function ViewLayers({ part }: { part: 'Main' | 'Side' }) {
           return (
             <div
               key={view.id}
-              className={view.id === active ? 'absolute inset-0 z-10 flex min-h-0 flex-col' : 'hidden'}
+              // The shown cover takes focus in the diff's place (`focusReview`).
+              {...(view.id === active && part === 'Main' ? { 'data-view-layer': '', tabIndex: -1 } : {})}
+              className={view.id === active ? 'absolute inset-0 z-10 flex min-h-0 flex-col outline-none' : 'hidden'}
             >
               <Part />
             </div>

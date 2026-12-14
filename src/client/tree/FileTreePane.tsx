@@ -5,14 +5,14 @@ import { FileTree, useFileTree, useFileTreeSearch } from '@pierre/trees/react';
 import { EyeOff } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { focusReview } from '@/client/keyboard/useKeymap.js';
-import { countViewed, filesUnder, isCollapsed, isViewed, viewedState } from '@/client/model.js';
+import { changedFile, countViewed, isCollapsed, isViewed, viewedState } from '@/client/model.js';
 import { remPx } from '@/client/scale.js';
 import { useStore } from '@/client/store.js';
 import { ButtonLabel } from '@/client/ui/ButtonLabel.js';
 import { useConfirm } from '@/client/useConfirm.js';
 import { activeView } from '@/client/views/state.js';
 import { useCutNameTitles } from './cutNames.js';
-import { directoryDecoration, rowDecoration } from './decoration.js';
+import { directoryCounts, directoryDecoration, rowDecoration } from './decoration.js';
 import type { SyncKeys } from './sync.js';
 import { decorationKey, directoriesOf, expandedAfterReset, statusKey, syncStep, toGitStatus } from './sync.js';
 import { pinLanes, TREE_CSS } from './treeCss.js';
@@ -55,6 +55,11 @@ export function FileTreePane() {
 
   const openRef = useRef(openFile);
   openRef.current = openFile;
+  /** A file picked in the tree opens in the diff; a view covering the diff then reacts to it. */
+  const pick = (path: string) => {
+    void openRef.current(path);
+    activeView().pickFile?.(path);
+  };
 
   const { model } = useFileTree({
     paths,
@@ -73,18 +78,19 @@ export function FileTreePane() {
     onSelectionChange: (selected) => {
       const path = selected[0];
       // The active file is mirrored into the selection below; only a change of file is a request to open one.
-      if (path && !path.endsWith('/') && path !== useStore.getState().activePath) void openRef.current(path);
+      if (path && !path.endsWith('/') && path !== useStore.getState().activePath) pick(path);
     },
     // Counts and viewed mark in the decoration lane; reads live state at render time.
     // Clicks are handled below, since decorations are plain text.
     renderRowDecoration: ({ item }) => {
       const s = useStore.getState();
-      const changed = s.snapshot?.changed ?? [];
+      if (!s.snapshot) return null;
       if (item.kind === 'directory') {
-        const files = filesUnder(changed, item.path);
-        return files.length ? directoryDecoration(countViewed(s, files), files.length) : null;
+        const dir = item.path.endsWith('/') ? item.path : `${item.path}/`;
+        const c = directoryCounts(s, s.snapshot.changed).get(dir);
+        return c ? directoryDecoration(c.viewed, c.total) : null;
       }
-      const f = changed.find((x) => x.path === item.path);
+      const f = changedFile(s.snapshot, item.path);
       return f ? rowDecoration(f, viewedState(s, f)) : null;
     },
   });
@@ -134,7 +140,7 @@ export function FileTreePane() {
       event.stopPropagation();
       const s = useStore.getState();
       if (isCollapsed(s, path)) s.toggleCollapsed(path);
-      void openRef.current(path);
+      pick(path);
       // The tree re-focuses its input when it renders; hand focus over after that update.
       requestAnimationFrame(focusReview);
     };
@@ -175,19 +181,15 @@ export function FileTreePane() {
         requestAnimationFrame(focusReview);
         const s = useStore.getState();
         if (isCollapsed(s, path)) s.toggleCollapsed(path);
-        // Re-clicking the active file changes no selection, so `onSelectionChange` stays silent; a view
-        // over the diff may still act on it (the graph frames the file's boxes again).
-        if (path === s.activePath) {
-          void openRef.current(path);
-          activeView().pickFile?.(path);
-        }
+        // Re-clicking the active file changes no selection, so `onSelectionChange` stays silent.
+        if (path === s.activePath) pick(path);
         return;
       }
       e.preventDefault();
       e.stopPropagation();
       if (hit.directory) return toggleDirectoryViewed(hit.path);
       const s = useStore.getState();
-      const f = s.snapshot?.changed.find((x) => x.path === hit.path);
+      const f = s.snapshot && changedFile(s.snapshot, hit.path);
       if (f) void s.setViewed(hit.path, !isViewed(s, f));
     };
     el.addEventListener('pointerdown', onPointerDown, true);

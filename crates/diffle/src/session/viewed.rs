@@ -57,7 +57,7 @@ impl Session {
         let result = remote.write(client, &entries, current).await;
         if result.is_err() {
             // A failing batch may have applied some mutations, so any connected tabs reread GitHub.
-            self.hub.broadcast(ServerMessage::Viewed);
+            self.hub.broadcast(ServerMessage::Viewed { writer: None });
         }
         result?;
         let local = write_local(&a.comments, entries, bulk).await?;

@@ -138,7 +138,8 @@ diff.
 </picture>
 
 [Install the Diffle skill](#install-the-diffle-skill) and ask your agent to write a tour.
-diffle opens the tour as soon as it's pushed, and `T` toggles it:
+diffle opens the tour as soon as it's pushed, and `T` toggles it. `D`, or a file picked in the tree,
+takes you back to the diff:
 
 - `n` / `p`: next or previous section
 - `l` / `h`: step through the walk, trace, or diagram in view

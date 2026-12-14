@@ -274,7 +274,7 @@ impl Session {
     }
 
     fn announce(self: &Arc<Self>, snap: &Arc<Snapshot>) {
-        self.prefetch_blames(snap);
+        self.forget_blames(snap);
         for listener in self.listeners.lock().unwrap().iter() {
             listener(snap);
         }
