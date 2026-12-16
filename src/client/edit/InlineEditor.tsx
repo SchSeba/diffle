@@ -38,7 +38,7 @@ export async function toggleInlineEditor(): Promise<void> {
 
 async function save(): Promise<void> {
   const { draft, busy } = useEditor.getState();
-  if (!draft || busy) return;
+  if (!draft || busy || draft.text === draft.original.replaceAll('\r\n', '\n')) return;
   useEditor.setState({ busy: true, error: null });
   try {
     const { contents, identity } = await api.saveFile(draft.path, draft.original, draft.identity, draft.text);
@@ -54,6 +54,11 @@ async function save(): Promise<void> {
 export function InlineEditor() {
   const { draft, busy, error } = useEditor();
   const dirty = !!draft && draft.text !== draft.original.replaceAll('\r\n', '\n');
+  useEffect(() => {
+    if (!dirty || busy || error) return;
+    const timer = window.setTimeout(() => void save(), 300);
+    return () => window.clearTimeout(timer);
+  }, [dirty, busy, error, draft?.path]);
   useEffect(() => {
     const warn = (event: BeforeUnloadEvent) => {
       if (dirty) event.preventDefault();
@@ -83,11 +88,12 @@ export function InlineEditor() {
       {draft && (
         <div className="absolute top-10 right-0 bottom-0 z-20 flex w-1/2 flex-col border-l border-border bg-surface">
           <TextArea
-            readOnly={busy}
             aria-label={`Edit ${draft.path}`}
             className="min-h-0 w-full flex-1 resize-none bg-surface p-3 font-mono"
             value={draft.text}
-            onValueChange={(text) => useEditor.setState({ draft: { ...draft, text } })}
+            onValueChange={(text) =>
+              useEditor.setState((state) => ({ draft: state.draft ? { ...state.draft, text } : null }))
+            }
             onKeyDown={(event) => {
               if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 's') {
                 event.preventDefault();

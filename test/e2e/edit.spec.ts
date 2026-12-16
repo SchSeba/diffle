@@ -29,7 +29,7 @@ test('editing starts locked and E opens a draft saved with Ctrl+S', async ({ pag
   await editor.focus();
   await page.keyboard.press('Control+End');
   await page.keyboard.insertText('third edit line\n');
-  await page.keyboard.press('Control+s');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Save' })).toBeDisabled();
   await expect.poll(() => readFile(join(repo, path), 'utf8')).toContain('third edit line');
   expect(await readFile(join(repo, '.git/index'))).toEqual(beforeIndex);
@@ -43,10 +43,63 @@ test('a stale save reports a conflict and retains the draft', async ({ page, rep
   await gotoFile(page, path);
   await page.getByRole('button', { name: 'Unlock editing' }).click();
   const editor = page.getByRole('textbox', { name: `Edit ${path}` });
+  let writes = 0;
+  await page.route('**/api/edit', async (route) => {
+    if (route.request().method() === 'PUT') writes++;
+    await route.continue();
+  });
   await editor.fill('my unsaved draft\n');
   await writeFile(join(repo, path), 'agent changed the file\n');
-  await page.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(page.getByRole('alert')).toContainText('changed on disk');
   await expect(editor).toHaveValue('my unsaved draft\n');
+  await page.waitForTimeout(900);
+  expect(writes).toBe(1);
   expect(await readFile(join(repo, path), 'utf8')).toBe('agent changed the file\n');
+});
+
+test('autosave retains edits made during a slow write and saves them afterward', async ({ page, repo }) => {
+  const path = 'README.md';
+  await gotoFile(page, path);
+  await page.getByRole('button', { name: 'Unlock editing' }).click();
+  const editor = page.getByRole('textbox', { name: `Edit ${path}` });
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => (release = resolve));
+  let started!: () => void;
+  const firstWrite = new Promise<void>((resolve) => (started = resolve));
+  let writes = 0;
+  await page.route('**/api/edit', async (route) => {
+    if (route.request().method() === 'PUT' && ++writes === 1) {
+      started();
+      await held;
+    }
+    await route.continue();
+  });
+  await editor.fill('first automatic edit\n');
+  await firstWrite;
+  await editor.fill('later automatic edit\n');
+  await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeDisabled();
+  await page.keyboard.press('Control+s');
+  await page.waitForTimeout(400);
+  expect(writes).toBe(1);
+  release();
+  await expect.poll(() => readFile(join(repo, path), 'utf8')).toBe('later automatic edit\n');
+  await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeDisabled();
+  expect(writes).toBe(2);
+});
+
+test('autosave writes during continuous typing and saves the final text', async ({ page, repo }) => {
+  const path = 'README.md';
+  const original = await readFile(join(repo, path), 'utf8');
+  await gotoFile(page, path);
+  await page.getByRole('button', { name: 'Unlock editing' }).click();
+  const editor = page.getByRole('textbox', { name: `Edit ${path}` });
+  await editor.focus();
+  await page.keyboard.press('Control+End');
+  const text = 'continuous typing across several save windows';
+  let finished = false;
+  const typing = page.keyboard.type(text, { delay: 75 }).then(() => (finished = true));
+  await expect.poll(() => readFile(join(repo, path), 'utf8')).not.toBe(original);
+  expect(finished).toBe(false);
+  await typing;
+  await expect.poll(() => readFile(join(repo, path), 'utf8')).toBe(original + text);
 });
