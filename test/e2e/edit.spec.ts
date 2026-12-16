@@ -103,3 +103,21 @@ test('autosave writes during continuous typing and saves the final text', async 
   await typing;
   await expect.poll(() => readFile(join(repo, path), 'utf8')).toBe(original + text);
 });
+
+test('the editable surface shows matching lines and follows scrolling', async ({ page }) => {
+  const path = 'README.md';
+  await gotoFile(page, path);
+  await page.getByRole('button', { name: 'Unlock editing' }).click();
+  const editor = page.getByRole('textbox', { name: `Edit ${path}` });
+  const text = Array.from({ length: 100 }, (_, i) => `# Heading ${i + 1}`).join('\n');
+  await editor.fill(text);
+  const surface = editor.locator('..');
+  await expect(surface.locator('[aria-hidden="true"]')).toContainText('Heading 100');
+  await expect.poll(() => surface.locator('[aria-hidden="true"] span[style*="color"]').count()).toBeGreaterThan(0);
+  await editor.evaluate((el) => {
+    el.scrollTop = el.scrollHeight;
+    el.dispatchEvent(new Event('scroll'));
+  });
+  await expect.poll(() => surface.locator('[aria-hidden="true"]').evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+  await expect(editor).toHaveValue(text);
+});

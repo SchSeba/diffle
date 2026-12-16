@@ -4,7 +4,7 @@ import { api } from '@/client/api.js';
 import { currentPath } from '@/client/model.js';
 import { useStore } from '@/client/store.js';
 import { Button } from '@/client/ui/Button.js';
-import { TextArea } from '@/client/ui/TextArea.js';
+import { CodeEditor } from './CodeEditor.js';
 
 type Draft = { path: string; original: string; identity: string; text: string };
 type EditorState = { draft: Draft | null; busy: boolean; error: string | null };
@@ -87,20 +87,14 @@ export function InlineEditor() {
       </div>
       {draft && (
         <div className="absolute top-10 right-0 bottom-0 z-20 flex w-1/2 flex-col border-l border-border bg-surface">
-          <TextArea
-            aria-label={`Edit ${draft.path}`}
-            className="min-h-0 w-full flex-1 resize-none bg-surface p-3 font-mono"
-            value={draft.text}
-            onValueChange={(text) =>
+          <CodeEditor
+            path={draft.path}
+            text={draft.text}
+            saved={!dirty}
+            onChange={(text) =>
               useEditor.setState((state) => ({ draft: state.draft ? { ...state.draft, text } : null }))
             }
-            onKeyDown={(event) => {
-              if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 's') {
-                event.preventDefault();
-                event.stopPropagation();
-                void save();
-              }
-            }}
+            onSave={() => void save()}
           />
         </div>
       )}
