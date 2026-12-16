@@ -141,6 +141,7 @@ impl Documents {
                 .collect()
         };
         for uri in closed {
+            self.process.document(&uri, None);
             rpc.notify("textDocument/didClose", json!({ "textDocument": { "uri": uri } }));
         }
         for path in paths {
@@ -193,6 +194,7 @@ async fn sync_now(
         None => {
             let language = languages.of(&path).map_or_else(|| "plaintext".to_owned(), |l| l.to_string());
             let open = json!({ "textDocument": { "uri": uri, "languageId": language, "version": 1, "text": text } });
+            process.document(uri, Some((1, &text)));
             state.open.insert(uri.to_owned(), Doc { version: 1, text, snapshot });
             rpc.notify("textDocument/didOpen", open);
         }
@@ -202,18 +204,19 @@ async fn sync_now(
                 doc.version += 1;
                 let change = json!({ "textDocument": { "uri": uri, "version": doc.version }, "contentChanges": [{ "text": text }] });
                 doc.text = text;
+                process.document(uri, Some((doc.version, &doc.text)));
                 rpc.notify("textDocument/didChange", change);
             }
             doc.snapshot = snapshot;
             state.open.insert(uri.to_owned(), doc);
         }
     }
-    evict(&mut state, &rpc, max_open);
+    evict(&mut state, &rpc, process, max_open);
     Ok(())
 }
 
 /// Closes the least recently used untracked documents until at most `max_open` remain.
-fn evict(state: &mut State, rpc: &Connection, max_open: usize) {
+fn evict(state: &mut State, rpc: &Connection, process: &LspProcess, max_open: usize) {
     let untracked = state.open.keys().filter(|u| !state.tracked.contains(*u)).count();
     let victims: Vec<String> = state
         .open
@@ -224,6 +227,7 @@ fn evict(state: &mut State, rpc: &Connection, max_open: usize) {
         .collect();
     for uri in victims {
         state.open.shift_remove(&uri);
+        process.document(&uri, None);
         rpc.notify("textDocument/didClose", json!({ "textDocument": { "uri": uri } }));
     }
 }

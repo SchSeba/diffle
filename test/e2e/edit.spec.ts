@@ -2,6 +2,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { expect, test } from './fixtures.js';
 import { gotoFile } from './browser.js';
+import { REPO_ROOT, waitForLsp } from './server.js';
 
 test.use({ revs: ['working'] });
 
@@ -120,4 +121,35 @@ test('the editable surface shows matching lines and follows scrolling', async ({
   });
   await expect.poll(() => surface.locator('[aria-hidden="true"]').evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
   await expect(editor).toHaveValue(text);
+});
+
+test.describe('diagnostics in the selected-file editor', () => {
+  test.use({
+    args: [
+      '--lsp',
+      `python=${JSON.stringify(process.execPath)} ${JSON.stringify(join(REPO_ROOT, 'test/lsp/fake-lsp.mjs'))}`,
+    ],
+    env: { PATH: '/usr/bin:/bin', FAKE_LSP_DIAGNOSTICS: '1' },
+  });
+  test('aligns the baseline and updates a saved warning after correction', async ({ page, diffle }) => {
+    const path = 'tally/refunds.py';
+    await gotoFile(page, path);
+    await waitForLsp(diffle.url);
+    await page.getByRole('button', { name: 'Unlock editing' }).click();
+    const editor = page.getByRole('textbox', { name: `Edit ${path}` });
+    const base = page.getByLabel(`Base ${path}`);
+    await expect(base).toBeVisible();
+    const baseBox = await base.boundingBox();
+    const editorBox = await editor.boundingBox();
+    expect(Math.abs(baseBox!.y - editorBox!.y)).toBeLessThan(2);
+    await editor.fill('# DIFFLE_WARNING\nprint("hello")\n');
+    await expect(page.getByRole('status')).toContainText('Line 1: Fixture warning', { timeout: 15000 });
+    await editor.fill('print("fixed")\n');
+    await expect(page.getByRole('status')).toHaveCount(0);
+    await expect
+      .poll(async () => (await page.request.get(new URL(`/api/lsp/diagnostics?path=${path}`, page.url()).href)).json())
+      .toMatchObject({ documents: [{ diagnostics: [] }] });
+    await page.getByRole('button', { name: 'Lock', exact: true }).click();
+    await expect(page.locator('diffs-container').filter({ hasText: path })).toBeVisible();
+  });
 });

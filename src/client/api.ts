@@ -42,6 +42,7 @@ import {
   LspLocationsResponseSchema,
   LspOccurrencesResponseSchema,
   LspStatusSchema,
+  LspDiagnosticsResponseSchema,
   LspLogResponseSchema,
   LspSymbolsResponseSchema,
   MovedSchema,
@@ -220,6 +221,7 @@ export const api = {
       headers: { 'x-diffle-tab': TAB_ID },
       body: encode(ViewedEntrySchema, { path, blob, viewed }),
     }),
+  lspDiagnostics: (path: string) => json(LspDiagnosticsResponseSchema, `api/lsp/diagnostics?${q({ path })}`),
   lspStatus: () => json(LspStatusSchema, 'api/lsp/status'),
   /** The retained log lines of the server started by `command`. */
   lspLog: (command: string) => json(LspLogResponseSchema, `api/lsp/log?${q({ server: command })}`),

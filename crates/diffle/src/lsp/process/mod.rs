@@ -51,6 +51,7 @@ struct State {
     /// What the server is answered from: the latest `reconfigure`'s, else the options'.
     settings: Option<SettingsFuture>,
     closing: bool,
+    diagnostics: HashMap<String, (i64, String, Value)>,
     rpc: Option<Connection>,
     pid: Option<u32>,
 }
@@ -90,6 +91,7 @@ impl LspProcess {
                     registrations: HashMap::new(),
                     settings: opts.settings.clone(),
                     closing: false,
+                    diagnostics: HashMap::new(),
                     rpc: None,
                     pid: None,
                 }),

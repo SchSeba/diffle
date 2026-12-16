@@ -1,14 +1,15 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { create } from 'zustand';
 import { api } from '@/client/api.js';
 import { currentPath } from '@/client/model.js';
 import { useStore } from '@/client/store.js';
 import { Button } from '@/client/ui/Button.js';
 import { CodeEditor } from './CodeEditor.js';
+import type { LspDiagnostic } from '@/shared/protocol.js';
 
-type Draft = { path: string; original: string; identity: string; text: string };
+type Draft = { path: string; original: string; identity: string; text: string; base: string };
 type EditorState = { draft: Draft | null; busy: boolean; error: string | null };
-const useEditor = create<EditorState>(() => ({ draft: null, busy: false, error: null }));
+export const useEditor = create<EditorState>(() => ({ draft: null, busy: false, error: null }));
 
 /** Open the current worktree file, or keep the draft until it is saved or discarded. */
 export async function toggleInlineEditor(): Promise<void> {
@@ -27,8 +28,16 @@ export async function toggleInlineEditor(): Promise<void> {
   }
   useEditor.setState({ busy: true, error: null });
   try {
-    const { contents, identity } = await api.editFile(path);
-    useEditor.setState({ draft: { path, original: contents, identity, text: contents.replaceAll('\r\n', '\n') } });
+    const [{ contents, identity }, base] = await Promise.all([
+      api.editFile(path),
+      api
+        .file(path, 'old')
+        .then((file) => (file.binary ? '' : file.contents))
+        .catch(() => ''),
+    ]);
+    useEditor.setState({
+      draft: { path, original: contents, identity, text: contents.replaceAll('\r\n', '\n'), base },
+    });
   } catch (error) {
     useEditor.setState({ error: error instanceof Error ? error.message : String(error) });
   } finally {
@@ -53,7 +62,27 @@ async function save(): Promise<void> {
 
 export function InlineEditor() {
   const { draft, busy, error } = useEditor();
+  const lsp = useStore((s) => s.lsp);
+  const [diagnostics, setDiagnostics] = useState<LspDiagnostic[]>([]);
   const dirty = !!draft && draft.text !== draft.original.replaceAll('\r\n', '\n');
+  useEffect(() => {
+    let live = true;
+    setDiagnostics([]);
+    if (draft && !dirty && lsp.enabled) {
+      void api
+        .lspDiagnostics(draft.path)
+        .then(({ documents }) => {
+          if (live)
+            setDiagnostics(
+              documents.filter((d) => d.text.replaceAll('\r\n', '\n') === draft.text).flatMap((d) => d.diagnostics),
+            );
+        })
+        .catch(() => {});
+    }
+    return () => {
+      live = false;
+    };
+  }, [draft, dirty, lsp]);
   useEffect(() => {
     if (!dirty || busy || error) return;
     const timer = window.setTimeout(() => void save(), 300);
@@ -86,8 +115,10 @@ export function InlineEditor() {
         {error && <span role="alert">{error}</span>}
       </div>
       {draft && (
-        <div className="absolute top-10 right-0 bottom-0 z-20 flex w-1/2 flex-col border-l border-border bg-surface">
+        <div className="flex min-h-0 flex-1 flex-col bg-surface">
           <CodeEditor
+            diagnostics={diagnostics}
+            base={draft.base}
             path={draft.path}
             text={draft.text}
             saved={!dirty}

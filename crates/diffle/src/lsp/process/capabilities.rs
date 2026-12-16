@@ -12,6 +12,21 @@ use crate::lsp::shapes::feature_of;
 use crate::protocol::LspState;
 
 impl LspProcess {
+    /// Associate diagnostics with the text and version currently sent to this server.
+    pub fn document(&self, uri: &str, version: Option<(i64, &str)>) {
+        let mut state = self.state.lock().unwrap();
+        if let Some((version, text)) = version {
+            state.diagnostics.insert(uri.to_owned(), (version, text.to_owned(), Value::Array(Vec::new())));
+        } else {
+            state.diagnostics.remove(uri);
+        }
+    }
+
+    pub fn diagnostics(&self, uri: &str) -> Option<(String, Value)> {
+        let state = self.state.lock().unwrap();
+        state.diagnostics.get(uri).map(|(_, text, diagnostics)| (text.clone(), diagnostics.clone()))
+    }
+
     pub(super) fn listen(self: &Arc<Self>, rpc: &Connection) {
         let me = Arc::downgrade(self);
         rpc.on_message(move |method, params| {
@@ -21,6 +36,29 @@ impl LspProcess {
                 !state.closing && state.current.state != LspState::Unavailable
             };
             if live {
+                if method == "textDocument/publishDiagnostics" {
+                    let status = {
+                        let mut state = me.state.lock().unwrap();
+                        let accepted = params
+                            .get("uri")
+                            .and_then(Value::as_str)
+                            .and_then(|uri| state.diagnostics.get_mut(uri))
+                            .is_some_and(|(version, _, diagnostics)| {
+                                if params.get("version").and_then(Value::as_i64).is_some_and(|v| v != *version) {
+                                    return false;
+                                }
+                                let Some(items) = params.get("diagnostics").filter(|v| v.is_array()) else {
+                                    return false;
+                                };
+                                *diagnostics = items.clone();
+                                true
+                            });
+                        accepted.then(|| state.current.clone())
+                    };
+                    if let Some(status) = status {
+                        (me.on_status)(&status);
+                    }
+                }
                 me.output.lock().unwrap().message(method, params);
             }
         });

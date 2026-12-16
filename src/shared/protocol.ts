@@ -793,6 +793,19 @@ export const LspLogEntrySchema = z.object({
 export type LspLogEntry = z.infer<typeof LspLogEntrySchema>;
 
 /** `GET /api/lsp/log?server=<command>`: the retained lines of one server, oldest first. */
+export const LspDiagnosticsQuerySchema = z.object({ path: z.string() });
+export const LspDiagnosticsResponseSchema = z.object({
+  documents: z.array(
+    z.object({
+      text: z.string(),
+      diagnostics: z.array(
+        z.object({ line: z.number().int().positive(), severity: z.number().int(), message: z.string() }),
+      ),
+    }),
+  ),
+});
+export type LspDiagnostic = z.infer<typeof LspDiagnosticsResponseSchema>['documents'][number]['diagnostics'][number];
+
 export const LspLogQuerySchema = z.object({ server: z.string().min(1) });
 export const LspLogResponseSchema = z.object({ entries: LspLogEntrySchema.array() });
 export type LspLogResponse = z.infer<typeof LspLogResponseSchema>;

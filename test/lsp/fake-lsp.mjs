@@ -55,6 +55,20 @@ const offers = (process.env.FAKE_LSP_OFFERS ?? ALL_FEATURES)
 const registers = (process.env.FAKE_LSP_REGISTERS ?? '').split(',').filter(Boolean);
 let nextId = 1000;
 
+function publishDiagnostics(document, text) {
+  if (process.env.FAKE_LSP_DIAGNOSTICS !== '1') return;
+  const line = text.split('\n').findIndex((row) => row.includes('DIFFLE_WARNING'));
+  send({
+    jsonrpc: '2.0',
+    method: 'textDocument/publishDiagnostics',
+    params: {
+      uri: document.uri,
+      version: document.version,
+      diagnostics: line < 0 ? [] : [{ range: range(line), severity: 2, message: 'Fixture warning' }],
+    },
+  });
+}
+
 function handle(msg) {
   // A response to a request of ours: nothing to do with it.
   if (!msg.method) return;
@@ -109,9 +123,22 @@ function handle(msg) {
     // Document lifecycle goes to stderr so tests can observe what the bridge opened.
     case 'textDocument/didOpen':
       docs.set(msg.params.textDocument.uri, msg.params.textDocument.text);
+      publishDiagnostics(msg.params.textDocument, msg.params.textDocument.text);
       return log(`open ${base(msg.params.textDocument.uri)} v${msg.params.textDocument.version}`);
     case 'textDocument/didChange':
       docs.set(msg.params.textDocument.uri, msg.params.contentChanges[0].text);
+      publishDiagnostics(msg.params.textDocument, msg.params.contentChanges[0].text);
+      if (process.env.FAKE_LSP_DIAGNOSTICS === '1' && !msg.params.contentChanges[0].text.includes('DIFFLE_WARNING')) {
+        send({
+          jsonrpc: '2.0',
+          method: 'textDocument/publishDiagnostics',
+          params: {
+            uri: msg.params.textDocument.uri,
+            version: msg.params.textDocument.version - 1,
+            diagnostics: [{ range: range(0), severity: 1, message: 'Stale diagnostic' }],
+          },
+        });
+      }
       return log(`change ${base(msg.params.textDocument.uri)} v${msg.params.textDocument.version}`);
     case 'textDocument/didClose':
       docs.delete(msg.params.textDocument.uri);

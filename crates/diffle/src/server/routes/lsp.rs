@@ -23,6 +23,7 @@ pub fn routes() -> Router<Arc<ApiDeps>> {
     Router::new()
         .route("/api/lsp/status", get(status))
         .route("/api/lsp/log", get(log))
+        .route("/api/lsp/diagnostics", get(diagnostics))
         .route("/api/lsp/definition", post(definition))
         .route("/api/lsp/type-definition", post(type_definition))
         .route("/api/lsp/hover", post(hover))
@@ -75,6 +76,40 @@ fn position(raw: &[u8]) -> ApiResult<LspPosition> {
         return Err(ApiError::bad_request("line and col: expected safe non-negative integers, line from 1"));
     }
     Ok(pos)
+}
+
+async fn diagnostics(State(d): State<Arc<ApiDeps>>, RawQuery(raw): RawQuery) -> ApiResult {
+    #[derive(serde::Deserialize)]
+    struct Query {
+        path: String,
+    }
+    let q: Query = query(raw.as_deref())?;
+    let pool = pool_for(&d, Some(&q.path), None).await?;
+    let snap = d.session.snapshotter()?.current().await?;
+    if snap.new_sha != crate::git::WORKTREE || !d.session.has_side(&snap, &q.path, Side::New) {
+        return Err(ApiError::bad_request("Diagnostics require a reviewed worktree file"));
+    }
+    let mut documents = Vec::new();
+    for server in pool.servers_for(&q.path)? {
+        if let Some((text, diagnostics)) = server.bridge.diagnostics(&q.path).await {
+            let entries: Vec<_> = diagnostics
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|item| {
+                    let line = item.pointer("/range/start/line")?.as_u64()?.checked_add(1)?;
+                    let message = item.get("message")?.as_str()?;
+                    let severity = item.get("severity").and_then(serde_json::Value::as_u64).unwrap_or(1);
+                    if severity > 2 {
+                        return None;
+                    }
+                    Some(serde_json::json!({ "line": line, "message": message, "severity": severity }))
+                })
+                .collect();
+            documents.push(serde_json::json!({ "text": text, "diagnostics": entries }));
+        }
+    }
+    Ok(Json(serde_json::json!({ "documents": documents })).into_response())
 }
 
 async fn definition(State(d): State<Arc<ApiDeps>>, raw: Bytes) -> ApiResult {

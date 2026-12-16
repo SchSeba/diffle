@@ -146,6 +146,13 @@ impl LspBridge {
         self.documents.track(paths).await;
     }
 
+    /// The latest published diagnostics for the text this server has open.
+    pub async fn diagnostics(&self, path: &str) -> Option<(String, Value)> {
+        let origin = self.document(path).ok()?;
+        self.documents.sync(&origin).await.ok()?;
+        self.process.diagnostics(&self.documents.uri(&origin))
+    }
+
     pub async fn document_symbols(&self, path: &str) -> Result<LspSymbolsResponse> {
         let origin = self.document(path)?;
         let params = json!({ "textDocument": { "uri": self.documents.uri(&origin) } });
