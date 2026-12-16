@@ -6,7 +6,7 @@ import { useStore } from '@/client/store.js';
 import { Button } from '@/client/ui/Button.js';
 import { TextArea } from '@/client/ui/TextArea.js';
 
-type Draft = { path: string; original: string; text: string };
+type Draft = { path: string; original: string; identity: string; text: string };
 type EditorState = { draft: Draft | null; busy: boolean; error: string | null };
 const useEditor = create<EditorState>(() => ({ draft: null, busy: false, error: null }));
 
@@ -27,8 +27,8 @@ export async function toggleInlineEditor(): Promise<void> {
   }
   useEditor.setState({ busy: true, error: null });
   try {
-    const { contents } = await api.editFile(path);
-    useEditor.setState({ draft: { path, original: contents, text: contents.replaceAll('\r\n', '\n') } });
+    const { contents, identity } = await api.editFile(path);
+    useEditor.setState({ draft: { path, original: contents, identity, text: contents.replaceAll('\r\n', '\n') } });
   } catch (error) {
     useEditor.setState({ error: error instanceof Error ? error.message : String(error) });
   } finally {
@@ -41,9 +41,9 @@ async function save(): Promise<void> {
   if (!draft || busy) return;
   useEditor.setState({ busy: true, error: null });
   try {
-    const { contents } = await api.saveFile(draft.path, draft.original, draft.text);
+    const { contents, identity } = await api.saveFile(draft.path, draft.original, draft.identity, draft.text);
     const current = useEditor.getState().draft;
-    if (current?.path === draft.path) useEditor.setState({ draft: { ...current, original: contents } });
+    if (current?.path === draft.path) useEditor.setState({ draft: { ...current, original: contents, identity } });
   } catch (error) {
     useEditor.setState({ error: error instanceof Error ? error.message : String(error) });
   } finally {

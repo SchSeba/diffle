@@ -2,6 +2,7 @@
 mod api;
 mod comments;
 mod edit;
+mod edit_metadata;
 mod feedback;
 mod files;
 mod location;

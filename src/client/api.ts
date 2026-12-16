@@ -137,10 +137,10 @@ export const api = {
       body: encode(PatchRequestSchema, { paths }),
     }),
   editFile: (path: string) => json(EditResponseSchema, `api/edit?${q({ path })}`),
-  saveFile: (path: string, original: string, contents: string) =>
+  saveFile: (path: string, original: string, identity: string, contents: string) =>
     json(EditResponseSchema, 'api/edit', {
       method: 'PUT',
-      body: encode(EditRequestSchema, { path, original, contents }),
+      body: encode(EditRequestSchema, { path, original, identity, contents }),
     }),
   /** One side's full contents; `signal` aborts the request when its consumer no longer wants it. */
   file: (path: string, rev: Side, signal?: AbortSignal) =>

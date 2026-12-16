@@ -590,6 +590,9 @@
         "original": {
           "type": "string"
         },
+        "identity": {
+          "type": "string"
+        },
         "contents": {
           "type": "string"
         }
@@ -597,6 +600,7 @@
       "required": [
         "path",
         "original",
+        "identity",
         "contents"
       ]
     },
@@ -605,10 +609,14 @@
       "properties": {
         "contents": {
           "type": "string"
+        },
+        "identity": {
+          "type": "string"
         }
       },
       "required": [
-        "contents"
+        "contents",
+        "identity"
       ]
     },
     "EnterRequest": {

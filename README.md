@@ -108,6 +108,11 @@ the running one's URL.
 
 Press `?` for the full list.
 
+On Linux, unlock the current working-tree file with **Unlock editing** or `E`; save with **Save**
+or Ctrl/⌘+S. Locking a changed draft asks before discarding it. Editing supports regular UTF-8
+files with consistent LF or CRLF endings; files with hard links or metadata the replacement cannot
+preserve are refused. A file changed on disk since loading reports a conflict and keeps the draft.
+
 A comparison lists its commits above the threads. Pick one, or step with `<` and `>`, to see
 that commit alone; **All changes** returns to the whole range. Comments on a focused commit
 belong to that commit, as in `diffle show`.
