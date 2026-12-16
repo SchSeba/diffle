@@ -56,6 +56,7 @@ export const DIFF_HELP: HelpSection[][] = [
         ['zz', 'scroll the current line to eye level'],
         ['zt / zb', 'scroll the current line to the top / bottom'],
         ['s', 'toggle split / unified'],
+        ['E', 'lock / unlock working-tree editing; Ctrl/⌘+S saves'],
         ['zw', 'toggle line wrapping'],
         ['gb', 'git blame: after the line / in the gutter / off'],
         ['zh / zl', 'scroll long lines left / right; hold z to repeat'],

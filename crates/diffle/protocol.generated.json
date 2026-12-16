@@ -581,6 +581,36 @@
       },
       "description": "Writable HTTP config fields; unknown keys, including CLI-only lspCommands and githubHosts, are stripped."
     },
+    "EditRequest": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string"
+        },
+        "original": {
+          "type": "string"
+        },
+        "contents": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "path",
+        "original",
+        "contents"
+      ]
+    },
+    "EditResponse": {
+      "type": "object",
+      "properties": {
+        "contents": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "contents"
+      ]
+    },
     "EnterRequest": {
       "oneOf": [
         {

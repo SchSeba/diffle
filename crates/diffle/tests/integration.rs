@@ -9,6 +9,7 @@ mod checkout;
 mod cli;
 mod comments;
 mod diff_parity;
+mod edit;
 mod feedback;
 mod git;
 mod github;

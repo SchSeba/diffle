@@ -4,6 +4,8 @@ import { githubCommentsChanged } from './github/commentsEvent.js';
 import { encode, json, q, saveViewState, text } from './transport/http.js';
 import { connectPushSocket } from './transport/pushSocket.js';
 import {
+  EditResponseSchema,
+  EditRequestSchema,
   TerminalAccessSchema,
   TerminalLayoutSchema,
   ReviewLocationSchema,
@@ -133,6 +135,12 @@ export const api = {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: encode(PatchRequestSchema, { paths }),
+    }),
+  editFile: (path: string) => json(EditResponseSchema, `api/edit?${q({ path })}`),
+  saveFile: (path: string, original: string, contents: string) =>
+    json(EditResponseSchema, 'api/edit', {
+      method: 'PUT',
+      body: encode(EditRequestSchema, { path, original, contents }),
     }),
   /** One side's full contents; `signal` aborts the request when its consumer no longer wants it. */
   file: (path: string, rev: Side, signal?: AbortSignal) =>

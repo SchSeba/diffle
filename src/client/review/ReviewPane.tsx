@@ -1,3 +1,4 @@
+import { InlineEditor } from '@/client/edit/InlineEditor.js';
 import { Button } from '@/client/ui/Button.js';
 import type {
   CodeViewDiffItem,
@@ -982,6 +983,7 @@ export function ReviewPane() {
   if (snapshot.changed.length === 0 && !fileView) {
     return (
       <main className="relative flex min-h-0 min-w-0 flex-col outline-none">
+        <InlineEditor />
         <div className="p-10 text-center text-muted">
           No changes for <code>{comparisonLabel(snapshot.review)}</code>. Open any file from the tree to comment on it.
         </div>
@@ -991,6 +993,7 @@ export function ReviewPane() {
 
   return (
     <main className="relative flex min-h-0 min-w-0 flex-col outline-none" tabIndex={-1}>
+      <InlineEditor />
       <SearchBar />
       <SymbolPicker />
       <HoverTooltip />

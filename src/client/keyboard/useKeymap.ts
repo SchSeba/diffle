@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { toggleInlineEditor } from '@/client/edit/InlineEditor.js';
 import { copyText } from '@/client/clipboard.js';
 import { api } from '@/client/api.js';
 import { commentLists, showCommentOverlay, useCommentOverlay } from '@/client/comments/overlay/state.js';
@@ -59,6 +60,7 @@ const KEYMAP: Record<string, Action> = {
     if (path) s.openFileDraft(path);
   },
   e: (s) => s.editCommentAtCursor(),
+  E: () => void toggleInlineEditor(),
   dd: (s) => s.deleteCommentAtCursor(),
   R: (s) => s.toggleResolvedAtCursor(),
   v: (s) => s.toggleViewedAtCursor(),

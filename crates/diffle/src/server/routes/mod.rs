@@ -1,6 +1,7 @@
 //! The HTTP API: shared request parsing and error mapping, and the route groups.
 mod api;
 mod comments;
+mod edit;
 mod feedback;
 mod files;
 mod location;
@@ -22,6 +23,7 @@ pub fn router() -> Router<Arc<ApiDeps>> {
     Router::new()
         .merge(api::routes())
         .merge(files::routes())
+        .merge(edit::routes())
         .merge(comments::routes())
         .merge(feedback::routes())
         .merge(lsp::routes())

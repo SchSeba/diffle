@@ -1477,3 +1477,6 @@ export const GithubCommentsSchema = z.object({
 });
 export type GithubComments = z.infer<typeof GithubCommentsSchema>;
 export type GithubCommentMessage = z.infer<typeof GithubCommentMessageSchema>;
+
+export const EditResponseSchema = z.object({ contents: z.string() });
+export const EditRequestSchema = z.object({ path: z.string(), original: z.string(), contents: z.string() });
